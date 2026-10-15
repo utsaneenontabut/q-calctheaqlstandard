@@ -468,6 +468,21 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
   60% { width: 80%; }
   100% { width: 100%; }
 }
+
+/* Settings */
+#settings-btn{width:32px;height:28px;border-radius:14px;border:none;cursor:pointer;padding:0;font-size:15px;
+  background:var(--bg-togglemode);color:var(--text-cr);margin-right:8px;}
+#settings-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9000;align-items:center;justify-content:center;padding:16px;}
+#settings-overlay.open{display:flex;}
+#settings-panel{width:100%;max-width:400px;background:linear-gradient(135deg,var(--bg-card1),var(--bg-card2));
+  border:1px solid var(--bg-cardhover);border-radius:16px;padding:18px;color:var(--text-fill);box-shadow:0 8px 32px rgba(0,0,0,.5);}
+#settings-panel h2{font-size:17px;margin:0 0 4px;color:var(--text-headercard);}
+#settings-panel .set-sub{font-size:12px;color:var(--text-cr);margin-bottom:14px;}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:14px;}
+.set-row input{width:100px;padding:8px 10px;border-radius:8px;border:1px solid var(--bg-cardhover);
+  background:var(--bg-fill);color:var(--text-fill);font-size:15px;text-align:center;}
+.set-actions{display:flex;gap:8px;margin-top:14px;}
+.set-actions .btn{flex:1;}
 </style>
 </head>
 <body>
@@ -484,6 +499,8 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 <div class="app-header">
   <div style="display:flex;align-items:center;justify-content:space-between;">
     <h1><span class="app-title-3d">🗳️Q-Calc: The AQL Standard</span></h1>
+    <div style="display:flex;align-items:center;">
+    <button id="settings-btn" onclick="openSettings()" title="Settings">⚙️</button>
     <!-- Dark/Light toggle slider -->
     <button id="theme-toggle" onclick="toggleTheme()" title="Toggle dark/light mode"
       style="position:relative;width:56px;height:28px;border-radius:14px;border:none;
@@ -495,6 +512,7 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
                background:#fff;box-shadow:0 1px 4px rgba(0,0,0,0.3);
                transition:left 0.3s ease;left:3px;">🌙</span>
     </button>
+    </div>
   </div>
 
 <div style="margin-top:2px;color: var(--text-cr);>
@@ -517,6 +535,22 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
    </div>
   </div>
  </div>
+</div>
+
+<div id="settings-overlay" onclick="if(event.target===this)closeSettings()">
+  <div id="settings-panel">
+    <h2>⚙️ Settings</h2>
+    <div class="set-sub">Max Sampling Size — Dimension &amp; Function<br>ค่าสูงสุดของ Sampling Size สำหรับ Dimension และ Function</div>
+    <div class="set-row"><label>Normal</label><input type="number" min="1" step="1" id="set_max_Normal"></div>
+    <div class="set-row"><label>Tightened</label><input type="number" min="1" step="1" id="set_max_Tightened"></div>
+    <div class="set-row"><label>Reduced</label><input type="number" min="1" step="1" id="set_max_Reduced"></div>
+    <div id="set_err" class="error-msg" style="display:none;margin-top:6px;">⚠️ Enter a whole number ≥ 1</div>
+    <div class="set-actions">
+      <button class="btn btn-primary" onclick="saveSettings()">💾 Save</button>
+      <button class="btn btn-secondary" onclick="resetSettings()">↺ Default</button>
+      <button class="btn btn-secondary" onclick="closeSettings()">Close</button>
+    </div>
+  </div>
 </div>
 
 <div class="content">
@@ -720,7 +754,7 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 
 <script>
 // ===== APP VERSION =====
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.6.0";
 const APP_BUILD   = "2026-06";
 
 // ===== SAMPLING TABLE DATA =====
@@ -745,6 +779,41 @@ function initSelects() {
       sel.innerHTML += `<option value="${v}">${v}</option>`;
     });
   });
+}
+
+// ===== SETTINGS: max sampling size for Dimension/Function =====
+const DEFAULT_MAX = {Normal:50, Tightened:80, Reduced:50};
+const SETTINGS_KEY = 'qcs-max-size';
+function loadMax() {
+  let m = {...DEFAULT_MAX};
+  try {
+    const o = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    for (const k in DEFAULT_MAX) { const v = parseInt(o[k]); if (v >= 1) m[k] = v; }
+  } catch(e) {}
+  return m;
+}
+function getMaxSize(type) { return loadMax()[type] || DEFAULT_MAX[type] || 50; }
+function openSettings() {
+  const m = loadMax();
+  for (const k in m) document.getElementById('set_max_' + k).value = m[k];
+  document.getElementById('set_err').style.display = 'none';
+  document.getElementById('settings-overlay').classList.add('open');
+}
+function closeSettings() { document.getElementById('settings-overlay').classList.remove('open'); }
+function saveSettings() {
+  const o = {};
+  for (const k in DEFAULT_MAX) {
+    const v = Number(document.getElementById('set_max_' + k).value);
+    if (!Number.isInteger(v) || v < 1) { document.getElementById('set_err').style.display = 'block'; return; }
+    o[k] = v;
+  }
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(o)); } catch(e) {}
+  closeSettings();
+  ['dim','fun'].forEach(sec => { if (document.getElementById(sec + '_result').innerHTML) calcSection(sec); });
+}
+function resetSettings() {
+  try { localStorage.removeItem(SETTINGS_KEY); } catch(e) {}
+  openSettings();
 }
 
 function getLotSize() {
@@ -849,12 +918,10 @@ function calcSection(sec) {
     const majR = majAql ? lookup(type, level, 'Major', majAql) : null;
     const minR = minAql ? lookup(type, level, 'Minor', minAql) : null;
 
-    // Zero criteria size = max of Critical, Major, Minor sizes
     const nonZeroSizes = [critR, majR, minR].filter(Boolean).map(r => r.size);
-    const zeroSize = nonZeroSizes.length > 0 ? Math.max(...nonZeroSizes) : null;
-    // Get Zero row for Ac/Re reference, but override size
+    // Zero criteria size = Critical sampling size (Ac/Re from Zero table)
     const zeroRaw = lookup(type, level, 'Zero', '0.01');
-    const zeroR = zeroRaw ? {...zeroRaw, size: zeroSize !== null ? zeroSize : zeroRaw.size} : null;
+    const zeroR = zeroRaw ? {...zeroRaw, size: critR ? critR.size : zeroRaw.size} : null;
 
     html += renderResultRow('dot-purple', 'Zero (AQL 0.01)', zeroR);
     html += renderResultRow('dot-red', `Critical (AQL ${critAql||'—'})`, critR);
@@ -866,13 +933,13 @@ function calcSection(sec) {
     updateSummary(appMax);
 
   } else {
-    const cap = type === 'Tightened' ? 80 : 50;
+    const cap = getMaxSize(type);
     const critAql = document.getElementById(sec + '_crit_aql').value;
     const majAql = document.getElementById(sec + '_maj_aql').value;
     let critR = critAql ? lookup(type, level, 'Critical', critAql) : null;
     let majR = majAql ? lookup(type, level, 'Major', majAql) : null;
 
-    // Cap at 50 (Normal/Reduced) or 80 (Tightened)
+    // Cap by Settings (default Normal 50 / Tightened 80 / Reduced 50)
     if (critR) critR = {...critR, size: Math.min(critR.size, cap)};
     if (majR) majR = {...majR, size: Math.min(majR.size, cap)};
 
@@ -1012,7 +1079,7 @@ checkVersionUpdate();
 // Service Worker registration for offline use
 if ('serviceWorker' in navigator) {
   const swCode = `
-const CACHE = 'Q-Calc: The AQL Standard-v1.5.0';
+const CACHE = 'Q-Calc: The AQL Standard-v1.6.0';
 const FONTS = [
   'https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap'
 ];
